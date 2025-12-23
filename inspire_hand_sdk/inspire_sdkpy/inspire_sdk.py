@@ -56,6 +56,10 @@ class ModbusDataHandler:
             ('status', 1612, 3, 'byte'),
             ('temperature', 1618, 3, 'byte')
         ]
+
+        self._last_current = [0] * 6
+        self._current_invalid_count = 0
+
         if self.use_serial:
             self.client = ModbusSerialClient(method='rtu', port=serial_port, baudrate=baudrate, timeout=1)
             print("will use serial")
@@ -71,14 +75,13 @@ class ModbusDataHandler:
         self.connect_to_modbus(max_retries, retry_delay)
         self.device_id = device_id
 
-                
        # 初始化 ChannelFactory
         try:
             if initDDS:
                 if network is None:
-                    ChannelFactoryInitialize(0, network)
-                else:
                     ChannelFactoryInitialize(0)
+                else:
+                    ChannelFactoryInitialize(0, network)
         except Exception as e:
             print(f"Error during ChannelFactory initialization: {e}")
             # 这里可以添加日志记录或其他恢复机制
@@ -130,6 +133,7 @@ class ModbusDataHandler:
                 self.client.write_registers(1522, msg.speed_set, self.device_id)
                 
     def read(self):
+
         if not self.use_serial:
             touch_msg = get_inspire_hand_touch()
             matrixs = {}
@@ -146,9 +150,30 @@ class ModbusDataHandler:
         states_msg = get_inspire_hand_state()
 
         for attr_name, start_address, length, data_type in self.states_structure:
+            if attr_name == "current":
+                continue
             setattr(states_msg, attr_name, self.read_and_parse_registers(start_address, length, data_type))
             
         self.state_pub.Write(states_msg)
+        resp = self.client.read_holding_registers(1594, 6, self.device_id)
+        if resp.isError():
+            states_msg.current = list(self._last_current)
+        else:
+            regs = resp.registers
+            cleaned = []
+            for idx, u in enumerate(regs):
+                u = int(u) & 0xFFFF
+
+                # invalida si high byte = 0xFF o si 0 - 2000
+                if ((u >> 8) & 0xFF) == 0xFF or not (0 <= u <= 2000):
+                    self._current_invalid_count += 1
+                    u = self._last_current[idx]  # fallback
+                else:
+                    self._last_current[idx] = u
+
+                cleaned.append(int(u))
+
+            states_msg.current = cleaned
 
         return {'states':{
             'POS_ACT': states_msg.pos_act,
@@ -160,7 +185,7 @@ class ModbusDataHandler:
             'TEMP': states_msg.temperature
         },'touch':matrixs
                 }
-
+        
     def read_and_parse_registers(self, start_address, num_registers, data_type='short'):
          with modbus_lock:
             # 读取寄存器
@@ -184,8 +209,7 @@ class ModbusDataHandler:
                     return byte_list
             else:
                 print("Error reading registers")
-                return None
-            
+                return None            
 
 if __name__ == "__main__":
     import qt_tabs 

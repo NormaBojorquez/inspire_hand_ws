@@ -1,6 +1,6 @@
 # requirements.txt
 
-angles==1.9.13
+angles==2.0
 asttokens==2.4.1
 backcall==0.2.0
 backports.tarfile==1.2.0

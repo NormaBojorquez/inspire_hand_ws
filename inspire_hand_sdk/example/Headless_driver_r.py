@@ -1,32 +1,67 @@
-# from inspire_dds import inspire_hand_touch,inspire_hand_ctrl,inspire_hand_state
-# from inspire_dds import inspire_hand_touch,inspire_hand_ctrl,inspire_hand_state
+# from inspire_dds import inspire_hand_touch, inspire_hand_ctrl, inspire_hand_state
 import sys
-from inspire_sdkpy import inspire_sdk,inspire_hand_defaut
+from inspire_sdkpy import inspire_sdk, inspire_hand_defaut
 import time
-# import inspire_sdkpy
+
+#from ControlExt import FORCE_VALUE
+
+class HeadlesDriver:
+    def __init__(self):
+        self.stops = False
+        self.force_value = 0
+
+    def stop(self):
+        self.stops = True
+
+    def set_force(self, value):
+        self.force_value = value
+
+    def initialize():
+        handler = inspire_sdk.ModbusDataHandler(ip="192.168.123.211", LR="r", device_id=0)
+        time.sleep(0.5)
+
+        call_count = 0
+        start_time = time.perf_counter()
+
+        try:
+            while True:
+                data_dict = handler.read()  # Read data from the hand
+                
+                print("data_dict", data_dict)  # Print the retrieved data
+                call_count += 1
+                time.sleep(0.001)  # Pause 1 ms
+                
+                ang = data_dict["states"]["ANGLE_ACT"]
+                pos = data_dict["states"]["POS_ACT"]
+                force = data_dict["states"]["FORCE_ACT"]
+                current = data_dict["states"]["CURRENT"]
+                status = data_dict["states"]["STATUS"]
+                            
+                print("ANGLE: ", ang, " POSITION ", pos, " FORCE: ", force, " CURRENT: ", current, " STATUS: ", status)
+                
+                #if force >= self.force_value:
+                #   print("OVER FORCE")
+
+                # Print frequency every 10 calls
+
+                if call_count % 10 == 0:
+                    elapsed_time = time.perf_counter() - start_time
+                    frequency = call_count / elapsed_time
+                    print(
+                        f"Current frequency: {frequency:.2f} Hz, "
+                        f"Call count: {call_count}, "
+                        f"Elapsed time: {elapsed_time:.6f} seconds"
+                    )
+
+        except KeyboardInterrupt:
+            elapsed_time = time.perf_counter() - start_time
+            frequency = call_count / elapsed_time if elapsed_time > 0 else 0
+            print(
+                f"Program terminated. "
+                f"Total calls: {call_count}, "
+                f"Total time: {elapsed_time:.6f} seconds, "
+                f"Final frequency: {frequency:.2f} Hz"
+            )
+
 if __name__ == "__main__":
-    
-    
-    # handler=inspire_sdk.ModbusDataHandler(ip=inspire_hand_defaut.defaut_ip,LR='r',device_id=1)
-    handler=inspire_sdk.ModbusDataHandler(ip='192.168.123.210',LR='r',device_id=1)
-    time.sleep(0.5)
-
-    call_count = 0  # 记录调用次数
-    start_time = time.perf_counter()  # 记录开始时间
-
-    try:
-        while True:
-            data_dict = handler.read()  # 读取数据
-
-            call_count += 1  # 增加调用计数
-            time.sleep(0.001)  # 暂停 5 毫秒
-
-            # 每秒计算并打印一次调用频率
-            if call_count % 10 == 0:  # 每 200 次调用计算一次频率
-                elapsed_time = time.perf_counter() - start_time  # 计算总耗时
-                frequency = call_count / elapsed_time  # 计算频率 (Hz)
-                print(f"当前频率: {frequency:.2f} Hz, 调用次数: {call_count}, 耗时: {elapsed_time:.6f} 秒")
-    except KeyboardInterrupt:
-        elapsed_time = time.perf_counter() - start_time  # 计算总耗时
-        frequency = call_count / elapsed_time if elapsed_time > 0 else 0  # 计算最终频率
-        print(f"程序结束. 总调用次数: {call_count}, 总耗时: {elapsed_time:.6f} 秒, 最终频率: {frequency:.2f} Hz")
+    HeadlesDriver.initialize()
